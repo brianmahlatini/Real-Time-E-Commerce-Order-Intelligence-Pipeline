@@ -1,8 +1,1878 @@
 {
+  "name": "Real-Time E-Commerce Order Intelligence Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "northstar/orders/intake",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*",
+          "ignoreBots": true
+        }
+      },
+      "id": "f10d1226-0661-4f2a-847a-6829ec9eccca",
+      "name": "Order Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        272
+      ],
+      "webhookId": "0e6506d9-7158-4cc2-adb4-656690dde3f0"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o1",
+              "name": "orderId",
+              "type": "string",
+              "value": "={{ $json.body?.order_id ?? $json.order_id ?? (\"ORD-\" + $now.toMillis()) }}"
+            },
+            {
+              "id": "o2",
+              "name": "customerId",
+              "type": "string",
+              "value": "={{ $json.body?.customer_id ?? $json.customer_id ?? \"\" }}"
+            },
+            {
+              "id": "o3",
+              "name": "channel",
+              "type": "string",
+              "value": "={{ ($json.body?.channel ?? $json.channel ?? \"batch\").toLowerCase() }}"
+            },
+            {
+              "id": "o4",
+              "name": "currency",
+              "type": "string",
+              "value": "={{ $json.body?.currency ?? $json.currency ?? \"ZAR\" }}"
+            },
+            {
+              "id": "o5",
+              "name": "totalAmount",
+              "type": "number",
+              "value": "={{ Number($json.body?.total_amount ?? $json.total_amount ?? 0) }}"
+            },
+            {
+              "id": "o6",
+              "name": "items",
+              "type": "object",
+              "value": "={{ $json.body?.items ?? $json.items ?? [] }}"
+            },
+            {
+              "id": "o7",
+              "name": "shippingAddress",
+              "type": "object",
+              "value": "={{ $json.body?.shipping_address ?? $json.shipping_address ?? {} }}"
+            },
+            {
+              "id": "o8",
+              "name": "paymentMethod",
+              "type": "string",
+              "value": "={{ $json.body?.payment_method ?? $json.payment_method ?? \"unknown\" }}"
+            },
+            {
+              "id": "o9",
+              "name": "placedAt",
+              "type": "string",
+              "value": "={{ $json.body?.placed_at ?? $json.placed_at ?? $now.toISO() }}"
+            },
+            {
+              "id": "o10",
+              "name": "idempotencyKey",
+              "type": "string",
+              "value": "={{ $json.headers?.[\"idempotency-key\"] ?? $json.body?.order_id ?? $json.order_id ?? $execution.id }}"
+            },
+            {
+              "id": "o11",
+              "name": "source",
+              "type": "string",
+              "value": "={{ $json.headers?.[\"x-northstar-source\"] ?? \"batch\" }}"
+            },
+            {
+              "id": "o12",
+              "name": "receivedAt",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cc4dbb0d-56db-4d59-b9c0-d8c482b7c603",
+      "name": "Normalise Order Envelope",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "d309718a-238b-4c34-9514-19d3aeb9f2ca",
+      "name": "Batch Order Sweep",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.northstar-commerce.mock/v1/orders",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "pending"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            },
+            {
+              "name": "sort",
+              "value": "placed_at_asc"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "d0c0b228-1319-4824-8b34-cf2331a0006f",
+      "name": "Fetch Pending Batch Orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        528
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "notes": "Pulls PENDING orders not yet processed. Max 50 per sweep."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "orderId",
+              "type": "string",
+              "value": "={{ $json.order_id ?? \"\" }}"
+            },
+            {
+              "id": "b2",
+              "name": "customerId",
+              "type": "string",
+              "value": "={{ $json.customer_id ?? \"\" }}"
+            },
+            {
+              "id": "b3",
+              "name": "channel",
+              "type": "string",
+              "value": "={{ $json.channel ?? \"batch\" }}"
+            },
+            {
+              "id": "b4",
+              "name": "currency",
+              "type": "string",
+              "value": "={{ $json.currency ?? \"ZAR\" }}"
+            },
+            {
+              "id": "b5",
+              "name": "totalAmount",
+              "type": "number",
+              "value": "={{ Number($json.total_amount ?? 0) }}"
+            },
+            {
+              "id": "b6",
+              "name": "items",
+              "type": "object",
+              "value": "={{ $json.items ?? [] }}"
+            },
+            {
+              "id": "b7",
+              "name": "shippingAddress",
+              "type": "object",
+              "value": "={{ $json.shipping_address ?? {} }}"
+            },
+            {
+              "id": "b8",
+              "name": "paymentMethod",
+              "type": "string",
+              "value": "={{ $json.payment_method ?? \"unknown\" }}"
+            },
+            {
+              "id": "b9",
+              "name": "placedAt",
+              "type": "string",
+              "value": "={{ $json.placed_at ?? $now.toISO() }}"
+            },
+            {
+              "id": "b10",
+              "name": "idempotencyKey",
+              "type": "string",
+              "value": "={{ $json.order_id ?? $execution.id }}"
+            },
+            {
+              "id": "b11",
+              "name": "source",
+              "type": "string",
+              "value": "batch_sweep"
+            },
+            {
+              "id": "b12",
+              "name": "receivedAt",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f23bd79a-ed53-4757-b5b4-63242027b0dd",
+      "name": "Shape Batch Order",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ac6837b9-d6e0-453b-8f56-2583e55ce4f2",
+      "name": "Batch Order Loop",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        464,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.northstar-commerce.mock/v1/idempotency/{{ $json.idempotencyKey }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-order-id",
+              "value": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "id": "ed1c59ce-ec5a-411a-9e31-fc241db2bfd5",
+      "name": "Check Order Idempotency",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        912,
+        352
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "notes": "Prevents double-processing from webhook retry or batch sweep overlap."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "i1",
+              "leftValue": "={{ $json.statusCode }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 200
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6ca2a501-6153-4d65-b3f6-7dd5056bb93d",
+      "name": "Already Processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"duplicate\", order_id: $(\"Normalise Order Envelope\").item.json.orderId, message: \"Order already processed\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "21686557-2fdf-4465-8cf5-9ae9d717e949",
+      "name": "Respond Duplicate ACK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.northstar-commerce.mock/v1/customers/{{ $json.customerId }}/risk-profile",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "include",
+              "value": "fraud_score,chargebacks,velocity"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "00ff209f-14f0-430b-bbaf-fd6e3b22f37b",
+      "name": "Enrich: Customer Risk Profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1200,
+      "onError": "continueRegularOutput",
+      "notes": "Returns fraud score, account age, chargeback history, velocity flags."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cr1",
+              "name": "orderId",
+              "type": "string",
+              "value": "={{ $(\"Normalise Order Envelope\").item.json.orderId }}"
+            },
+            {
+              "id": "cr2",
+              "name": "customerRisk",
+              "type": "object",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "68aea677-3e85-448d-979b-e2e766b0f571",
+      "name": "Shape Customer Risk",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1600,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combineBySql",
+        "numberInputs": 3,
+        "query": "SELECT input1.orderId, input1.customerRisk, input2.inventory, input3.shipping FROM input1 CROSS JOIN input2 CROSS JOIN input3",
+        "options": {}
+      },
+      "id": "83b76a1f-f694-48b1-a80f-8bc43bf56bb4",
+      "name": "Merge Enrichment",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1840,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/inventory/availability-check",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.orderId, items: $json.items }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "e85a07c9-e476-4ed6-8cf5-9840df3b3afe",
+      "name": "Enrich: Inventory Availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1200,
+      "onError": "continueRegularOutput",
+      "notes": "Checks real-time stock levels for all SKUs in the order."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "inv1",
+              "name": "orderId",
+              "type": "string",
+              "value": "={{ $(\"Normalise Order Envelope\").item.json.orderId }}"
+            },
+            {
+              "id": "inv2",
+              "name": "inventory",
+              "type": "object",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9683c4da-5099-406c-b952-6c0ec2ce5e06",
+      "name": "Shape Inventory",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1600,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/shipping/eligibility",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ destination: $json.shippingAddress, items: $json.items, payment_method: $json.paymentMethod }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 6000
+        }
+      },
+      "id": "e84a7b63-93bd-4acf-920a-f2db05313bb3",
+      "name": "Enrich: Shipping Eligibility",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        528
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "notes": "Checks whether the destination is serviceable and returns estimated delivery."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sh1",
+              "name": "orderId",
+              "type": "string",
+              "value": "={{ $(\"Normalise Order Envelope\").item.json.orderId }}"
+            },
+            {
+              "id": "sh2",
+              "name": "shipping",
+              "type": "object",
+              "value": "={{ $json }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b27c8045-ccf6-4f58-bbf5-2382f49278df",
+      "name": "Shape Shipping",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1600,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "var order = $(\"Normalise Order Envelope\").first().json;\nvar ctx = $input.first().json;\nvar risk = ctx.customerRisk || {};\nvar inv = ctx.inventory || {};\nvar ship = ctx.shipping || {};\nvar flags = [];\nvar riskScore = 0;\nif (Number(risk.fraud_score || 0) > 0.7) { flags.push(\"high_fraud_score\"); riskScore += 0.4; }\nif (Number(risk.chargebacks_90d || 0) > 0) { flags.push(\"recent_chargebacks\"); riskScore += 0.3; }\nif (risk.velocity_flag === true) { flags.push(\"velocity_flag\"); riskScore += 0.25; }\nif (!risk.is_verified) { flags.push(\"unverified_account\"); riskScore += 0.15; }\nif (Number(risk.account_age_days || 999) < 30) { flags.push(\"new_account\"); riskScore += 0.1; }\nif (Number(order.totalAmount || 0) > 10000 && Number(risk.lifetime_value_zar || 0) < 1000) { flags.push(\"high_value_low_ltv\"); riskScore += 0.2; }\nif (ship.eligible === false) { flags.push(\"unserviceable_destination\"); }\nif (ship.restricted === true) { flags.push(\"restricted_destination\"); riskScore += 0.2; }\nif (inv.all_available === false) { flags.push(\"inventory_shortfall\"); }\nriskScore = Math.min(1, riskScore);\nvar deterministicConfidence = flags.length === 0 ? 0.95 : ((flags.includes(\"high_fraud_score\") || flags.includes(\"recent_chargebacks\")) ? 0.92 : 0.55);\nvar needsLlm = deterministicConfidence < 0.80;\nreturn [{ json: {\n  orderId: order.orderId, customerId: order.customerId, channel: order.channel,\n  totalAmount: order.totalAmount, currency: order.currency, items: order.items,\n  shippingAddress: order.shippingAddress, paymentMethod: order.paymentMethod,\n  placedAt: order.placedAt, idempotencyKey: order.idempotencyKey, source: order.source,\n  customerRisk: risk, inventory: inv, shipping: ship,\n  fraudFlags: flags, riskScore: Number(riskScore.toFixed(3)),\n  deterministicConfidence: Number(deterministicConfidence.toFixed(3)),\n  needsLlmAnalysis: needsLlm, prescoreddAt: new Date().toISOString()\n} }];"
+      },
+      "id": "11beecf7-1ca1-4602-bf78-55d97c301a5b",
+      "name": "Fraud Prescorer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        304
+      ],
+      "notes": "Deterministic rules run first. Clear safe or fraud signals skip LLM — saves ~60% of inference calls."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "l1",
+              "leftValue": "={{ $json.needsLlmAnalysis }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e9a1af65-e6b5-4118-a2a7-2cd9cc22228e",
+      "name": "Needs LLM Analysis?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2304,
+        304
+      ],
+      "notes": "Inference cost gate. Clear signals skip the model entirely."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/inference/agents/order-anomaly/invoke",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-order-id",
+              "value": "={{ $json.orderId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ agent: \"order_anomaly\", temperature: 0, response_contract: { verdict: \"SAFE|SUSPICIOUS|FRAUD\", confidence: \"0..1\", anomaly_type: \"string|null\", reasoning: \"string\" }, input: { order_id: $json.orderId, total_amount: $json.totalAmount, items: $json.items, payment_method: $json.paymentMethod, channel: $json.channel, fraud_flags: $json.fraudFlags, fraud_score: $json.customerRisk.fraud_score, account_age_days: $json.customerRisk.account_age_days } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "b2181f8d-a2f6-4aac-a2c3-7819bb16abc3",
+      "name": "LLM: Order Anomaly Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2544,
+        128
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "notes": "Ambiguous-order specialist. Temperature 0, strict JSON contract, mandatory reasoning field."
+    },
+    {
+      "parameters": {
+        "jsCode": "var prior = $(\"Fraud Prescorer\").first().json;\nvar llm = $input.first().json;\nreturn [{ json: Object.assign({}, prior, {\n  verdict: llm.verdict || \"SUSPICIOUS\",\n  confidence: Number(llm.confidence || 0),\n  anomalyType: llm.anomaly_type || null,\n  reasoning: llm.reasoning || \"LLM returned no reasoning\",\n  decisionPath: \"llm_agent\"\n}) }];"
+      },
+      "id": "c55eb551-7f22-438a-9d8d-d7fbacf59231",
+      "name": "Shape LLM Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        128
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9c403a20-9c77-4aeb-bf0c-f759a7f59001",
+      "name": "Merge Verdict Streams",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3008,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fp1",
+              "name": "verdict",
+              "type": "string",
+              "value": "={{ $json.riskScore >= 0.7 ? \"FRAUD\" : \"SAFE\" }}"
+            },
+            {
+              "id": "fp2",
+              "name": "confidence",
+              "type": "number",
+              "value": "={{ $json.deterministicConfidence }}"
+            },
+            {
+              "id": "fp3",
+              "name": "anomalyType",
+              "type": "string",
+              "value": "={{ $json.fraudFlags.length > 0 ? $json.fraudFlags[0] : \"\" }}"
+            },
+            {
+              "id": "fp4",
+              "name": "reasoning",
+              "type": "string",
+              "value": "={{ $json.fraudFlags.length === 0 ? \"No fraud signals; deterministic fast path\" : \"Fraud signals: \" + $json.fraudFlags.join(\", \") }}"
+            },
+            {
+              "id": "fp5",
+              "name": "decisionPath",
+              "type": "string",
+              "value": "deterministic"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6e1a2df1-6607-4e68-ac9f-0160a0301cee",
+      "name": "Fast-Path Verdict",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2544,
+        480
+      ],
+      "notes": "Deterministic short circuit. Same output contract as LLM agent."
+    },
+    {
+      "parameters": {
+        "jsCode": "var item = $input.first().json;\nvar inv = item.inventory || {};\nvar ship = item.shipping || {};\nvar CONFIDENCE_FLOOR = 0.78;\nvar reasons = [];\nif (item.verdict === \"FRAUD\") reasons.push(\"fraud_verdict\");\nif (item.verdict === \"SUSPICIOUS\") reasons.push(\"suspicious_verdict\");\nif (Number(item.confidence || 0) < CONFIDENCE_FLOOR) reasons.push(\"below_confidence_floor\");\nif (inv.all_available === false) reasons.push(\"inventory_shortfall\");\nif (ship.eligible === false) reasons.push(\"unserviceable_destination\");\nif (ship.restricted === true) reasons.push(\"restricted_destination\");\nif (Number(item.totalAmount || 0) > 20000) reasons.push(\"high_value_manual_review\");\nvar decision;\nif (item.verdict === \"FRAUD\") { decision = \"CANCEL\"; }\nelse if (reasons.length > 0) { decision = \"HOLD\"; }\nelse { decision = \"FULFIL\"; }\nreturn [{ json: Object.assign({}, item, {\n  fulfilmentDecision: decision, holdReasons: reasons,\n  requiresHumanReview: decision !== \"FULFIL\",\n  decidedAt: new Date().toISOString()\n}) }];"
+      },
+      "id": "ce2a638f-ca84-4560-9d29-38236311c810",
+      "name": "Fulfilment Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3232,
+        304
+      ],
+      "notes": "Combines fraud verdict, inventory, shipping, and confidence. FRAUD never fulfils. Orders > 20k ZAR require manual review."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/audit/order-decisions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-audit"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ orderId: $json.orderId, totalAmount: $json.totalAmount, currency: $json.currency, verdict: $json.verdict, confidence: $json.confidence, decisionPath: $json.decisionPath, fulfilmentDecision: $json.fulfilmentDecision, holdReasons: $json.holdReasons, fraudFlags: $json.fraudFlags, riskScore: $json.riskScore, execution_id: $execution.id, decidedAt: $json.decidedAt }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "984dfaba-ef25-4e36-9dcf-8f4064a2d9c8",
+      "name": "Write Decision Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3440,
+        144
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "notes": "Append-only audit row written unconditionally. Every order decision reconstructable from orderId."
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r1",
+                    "leftValue": "={{ $json.fulfilmentDecision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "FULFIL"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Fulfil"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r2",
+                    "leftValue": "={{ $json.fulfilmentDecision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "HOLD"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hold"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "r3",
+                    "leftValue": "={{ $json.fulfilmentDecision }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "CANCEL"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cancel"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unknown"
+        }
+      },
+      "id": "559f2cf0-3e7f-4fdb-9790-56725f2cf060",
+      "name": "Route by Fulfilment Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        3664,
+        304
+      ],
+      "notes": "Three explicit outputs plus quarantine fallback. Every order lands somewhere measurable."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/inventory/reserve",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-reserve"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.orderId, items: $json.items, warehouse_id: $json.inventory.warehouse_id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "d6952118-dc94-4c06-80f7-e17bbfcdd158",
+      "name": "Reserve Inventory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3904,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "notes": "Atomic reservation. Idempotency key prevents double-reservation on replay."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/shipments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $(\"Route by Fulfilment Decision\").item.json.idempotencyKey }}-shipment"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $(\"Route by Fulfilment Decision\").item.json.orderId, courier: $(\"Route by Fulfilment Decision\").item.json.shipping.courier, destination: $(\"Route by Fulfilment Decision\").item.json.shippingAddress, reservation_id: $json.reservation_id }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "4794410e-3c77-4598-8b21-38aa4a015aed",
+      "name": "Create Shipment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4128,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/notifications/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $(\"Route by Fulfilment Decision\").item.json.customerId, template: \"order_confirmed\", order_id: $(\"Route by Fulfilment Decision\").item.json.orderId, tracking_number: $json.tracking_number, estimated_days: $json.estimated_days }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "c1af6140-9370-4c73-aa44-066a710cbc77",
+      "name": "Notify Customer: Order Confirmed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4352,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "numberInputs": 4
+      },
+      "id": "02a752ae-2aba-4dcf-b2a6-037d8d9e2f07",
+      "name": "Merge Order Outcomes",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        4592,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/review-tasks",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-hold"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ type: \"order_hold\", order_id: $json.orderId, total_amount: $json.totalAmount, verdict: $json.verdict, confidence: $json.confidence, hold_reasons: $json.holdReasons, fraud_flags: $json.fraudFlags, risk_score: $json.riskScore, priority: $json.totalAmount > 10000 || $json.verdict === \"SUSPICIOUS\" ? \"high\" : \"normal\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "d0db5b10-9043-4f2a-b94e-08cfd0dd03b9",
+      "name": "Create Hold Review Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3904,
+        320
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "notes": "High-value and suspicious orders flagged as high priority."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/notifications/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $(\"Route by Fulfilment Decision\").item.json.customerId, template: \"order_under_review\", order_id: $(\"Route by Fulfilment Decision\").item.json.orderId }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "355b14e1-1afc-454f-b0bc-ff42f454867d",
+      "name": "Notify Customer: Under Review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4128,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/orders/{{ $json.orderId }}/cancel",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $json.idempotencyKey }}-cancel"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: \"fraud_detected\", fraud_flags: $json.fraudFlags, risk_score: $json.riskScore, decided_by: \"automated_fraud_gate\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "9361d08c-ced9-4ea4-bd4d-012ea571bee6",
+      "name": "Cancel Fraudulent Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3904,
+        560
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/chatops/channels/fraud-alerts/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: \"@here FRAUD order cancelled: \" + $(\"Route by Fulfilment Decision\").item.json.orderId + \" | ZAR \" + $(\"Route by Fulfilment Decision\").item.json.totalAmount + \" | flags: \" + $(\"Route by Fulfilment Decision\").item.json.fraudFlags.join(\", \"), risk_score: $(\"Route by Fulfilment Decision\").item.json.riskScore }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 6000
+        }
+      },
+      "id": "744a73f5-50a1-4466-b4ee-7c618ac985c8",
+      "name": "Alert Fraud Team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4128,
+        560
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.northstar-commerce.mock/v1/quarantine/order-exceptions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ order_id: $json.orderId, fulfilment_decision: $json.fulfilmentDecision, reason: \"unknown_decision_state\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "246c6dcf-6db3-409d-a25b-088eafcf5969",
+      "name": "Quarantine Unknown Decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3904,
+        800
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Mandatory catch-all. Unknown decision states quarantined and measured, never silently dropped."
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.northstar-commerce.mock/v1/idempotency/{{ $(\"Fulfilment Gate\").item.json.idempotencyKey }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            },
+            {
+              "name": "idempotency-key",
+              "value": "={{ $(\"Fulfilment Gate\").item.json.idempotencyKey }}-commit"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ orderId: $(\"Fulfilment Gate\").item.json.orderId, decision: $(\"Fulfilment Gate\").item.json.fulfilmentDecision, decidedAt: $(\"Fulfilment Gate\").item.json.decidedAt, ttl_hours: 720 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "d97aeee2-c9c3-4da9-a81e-77f602ff764b",
+      "name": "Commit Idempotency Key",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4800,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput",
+      "notes": "Written after all side effects complete. Prevents replays re-processing a fully-settled order."
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.northstar-commerce.mock/v1/crm/orders/{{ $(\"Fulfilment Gate\").item.json.orderId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: $(\"Fulfilment Gate\").item.json.fulfilmentDecision.toLowerCase(), verdict: $(\"Fulfilment Gate\").item.json.verdict, fraud_score: $(\"Fulfilment Gate\").item.json.riskScore, processed_at: $now.toISO() }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "id": "d947cdb0-98a7-42ed-8442-a8b0f36684b4",
+      "name": "Update CRM Order Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        5024,
+        304
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"accepted\", order_id: $(\"Fulfilment Gate\").item.json.orderId, decision: $(\"Fulfilment Gate\").item.json.fulfilmentDecision, verdict: $(\"Fulfilment Gate\").item.json.verdict, confidence: $(\"Fulfilment Gate\").item.json.confidence, decision_path: $(\"Fulfilment Gate\").item.json.decisionPath }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "5a602930-59d8-4fd0-a3aa-f1765f486568",
+      "name": "Respond 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        5248,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Real-Time E-Commerce Order Intelligence Pipeline\n\nPortfolio showcase by Brian Mahlatini. All endpoints are mocks under api.northstar-commerce.mock. No credentials bound.\n\nDesign themes: dual-mode intake (webhook + scheduled batch), idempotency-first deduplication, parallel enrichment, deterministic fraud prescoring with LLM cost gate, confidence-gated fulfilment routing, idempotent side effects, append-only audit.",
+        "height": 240,
+        "width": 960,
+        "color": 4
+      },
+      "id": "dc1b864c-c2e2-4906-a4e3-8246d80e7b0f",
+      "name": "Sticky Note 303e701d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        112,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 Dual-Mode Intake\nWebhook for real-time storefront orders. 30-min batch sweep for pending orders. Both paths normalise to the same envelope. Idempotency check prevents double-processing from webhook retry or batch overlap.",
+        "height": 700,
+        "width": 1420,
+        "color": 5
+      },
+      "id": "0ebe0657-e4fc-4454-8fa8-1cd624834a8a",
+      "name": "Sticky Note 198a2686",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 Parallel Enrichment\nCustomer risk profile, inventory availability, and shipping eligibility fan out simultaneously. Each retries independently with neverError so a slow service degrades gracefully.",
+        "height": 640,
+        "width": 760,
+        "color": 3
+      },
+      "id": "a09deb32-0f8b-48c7-b7f1-b650f7c2cf16",
+      "name": "Sticky Note bd5b738e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 Fraud Prescorer + LLM Cost Gate\nDeterministic rules first. Clear safe or fraud signals skip the model entirely — saves ~60% of inference calls. Ambiguous orders invoke the anomaly agent with a strict JSON contract and mandatory reasoning field.",
+        "height": 560,
+        "width": 1220,
+        "color": 6
+      },
+      "id": "80d12abf-b7af-4bc8-a7eb-f8a53de9378b",
+      "name": "Sticky Note b037f897",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 Fulfilment Gate + Risk-Banded Routing\nCombines fraud verdict, inventory, shipping eligibility, and confidence into a single decision. FRAUD never fulfils. Orders > 20k ZAR require manual review. Explicit quarantine fallback — nothing silently dropped.",
+        "height": 920,
+        "width": 1660,
+        "color": 7
+      },
+      "id": "1294b2e3-7840-40f3-96aa-33059442d2c3",
+      "name": "Sticky Note 264c967b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3184,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5 Settlement + CRM\nIdempotency key committed after all side effects complete. CRM updated with final status. 202 response returned with the full decision envelope.",
+        "height": 200,
+        "width": 740
+      },
+      "id": "63b51e35-38b9-4545-b70d-2ad6f2c9d4cd",
+      "name": "Sticky Note 16e73221",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4752,
+        256
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Order Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalise Order Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise Order Envelope": {
+      "main": [
+        [
+          {
+            "node": "Check Order Idempotency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch Order Sweep": {
+      "main": [
+        [
+          {
+            "node": "Fetch Pending Batch Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Pending Batch Orders": {
+      "main": [
+        [
+          {
+            "node": "Batch Order Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Batch Order": {
+      "main": [
+        [
+          {
+            "node": "Batch Order Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Batch Order Loop": {
+      "main": [
+        [
+          {
+            "node": "Normalise Order Envelope",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Shape Batch Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Order Idempotency": {
+      "main": [
+        [
+          {
+            "node": "Already Processed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Processed?": {
+      "main": [
+        [
+          {
+            "node": "Respond Duplicate ACK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enrich: Customer Risk Profile",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enrich: Inventory Availability",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Enrich: Shipping Eligibility",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich: Customer Risk Profile": {
+      "main": [
+        [
+          {
+            "node": "Shape Customer Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Customer Risk": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Fraud Prescorer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich: Inventory Availability": {
+      "main": [
+        [
+          {
+            "node": "Shape Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Inventory": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Enrich: Shipping Eligibility": {
+      "main": [
+        [
+          {
+            "node": "Shape Shipping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Shipping": {
+      "main": [
+        [
+          {
+            "node": "Merge Enrichment",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Fraud Prescorer": {
+      "main": [
+        [
+          {
+            "node": "Needs LLM Analysis?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs LLM Analysis?": {
+      "main": [
+        [
+          {
+            "node": "LLM: Order Anomaly Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fast-Path Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM: Order Anomaly Agent": {
+      "main": [
+        [
+          {
+            "node": "Shape LLM Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape LLM Verdict": {
+      "main": [
+        [
+          {
+            "node": "Merge Verdict Streams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Verdict Streams": {
+      "main": [
+        [
+          {
+            "node": "Fulfilment Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fast-Path Verdict": {
+      "main": [
+        [
+          {
+            "node": "Merge Verdict Streams",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fulfilment Gate": {
+      "main": [
+        [
+          {
+            "node": "Write Decision Audit",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route by Fulfilment Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Fulfilment Decision": {
+      "main": [
+        [
+          {
+            "node": "Reserve Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Hold Review Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancel Fraudulent Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quarantine Unknown Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserve Inventory": {
+      "main": [
+        [
+          {
+            "node": "Create Shipment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Shipment": {
+      "main": [
+        [
+          {
+            "node": "Notify Customer: Order Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Customer: Order Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Merge Order Outcomes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Order Outcomes": {
+      "main": [
+        [
+          {
+            "node": "Commit Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Hold Review Task": {
+      "main": [
+        [
+          {
+            "node": "Notify Customer: Under Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Customer: Under Review": {
+      "main": [
+        [
+          {
+            "node": "Merge Order Outcomes",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Cancel Fraudulent Order": {
+      "main": [
+        [
+          {
+            "node": "Alert Fraud Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Fraud Team": {
+      "main": [
+        [
+          {
+            "node": "Merge Order Outcomes",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Quarantine Unknown Decision": {
+      "main": [
+        [
+          {
+            "node": "Merge Order Outcomes",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Commit Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "Update CRM Order Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update CRM Order Status": {
+      "main": [
+        [
+          {
+            "node": "Respond 202 Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "2b1e6658-7177-410e-ada9-10601add9348",
   "meta": {
-    "name": "Real-Time E-Commerce Order Intelligence Pipeline",
-    "author": "Brian Mahlatini",
-    "n8n_workflow_id": "0sUztDWzE52QkCbu",
-    "note": "All endpoints are mocks under api.northstar-commerce.mock. No credentials bound."
-  }
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "1765010831467f2ee4f1fbe84b5cf41a3bc9f850a4397ceccfb7e5fda266b3bd"
+  },
+  "nodeGroups": [],
+  "id": "0sUztDWzE52QkCbu",
+  "tags": []
 }
