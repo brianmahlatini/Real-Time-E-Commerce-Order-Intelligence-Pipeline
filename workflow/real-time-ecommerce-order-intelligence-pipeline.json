@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Real-Time E-Commerce Order Intelligence Pipeline",
+    "author": "Brian Mahlatini",
+    "n8n_workflow_id": "0sUztDWzE52QkCbu",
+    "note": "All endpoints are mocks under api.northstar-commerce.mock. No credentials bound."
+  }
+}
