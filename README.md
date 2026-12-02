@@ -1,5 +1,7 @@
 # Real-Time E-Commerce Order Intelligence Pipeline
 
+> **📌 Portfolio version:** this project is a portfolio version of the kind of system I build for companies. Client data is confidential and can't be shared publicly, so it is built on non-confidential data that mirrors a real business scenario — the data used is described in this README.
+
 A dual-mode n8n order processing pipeline that accepts orders via webhook or scheduled batch sweep, deduplicates by idempotency key, enriches in parallel across three services, scores fraud deterministically before touching inference, and routes every order to a confidence-gated fulfilment decision — with idempotent side effects across warehouse, courier, notification, and CRM systems.
 
 Demo build. All endpoints are mocks under `api.northstar-commerce.mock`. No credentials are bound — import and run end to end without touching a live system.
